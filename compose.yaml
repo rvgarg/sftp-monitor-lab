@@ -1,0 +1,16 @@
+services:
+  sftp:
+    build: ./server
+    volumes:
+      - ./keys:/keys:ro
+  monitor:
+    build:
+      context: ./monitor
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+    volumes:
+      - ./keys:/keys:ro
+      - ./data:/data
+    depends_on:
+      - sftp
+    restart: unless-stopped

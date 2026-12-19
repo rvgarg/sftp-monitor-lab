@@ -1,0 +1,121 @@
+"""Watch data/outbound and deliver each file over SFTP, retrying temporary failures."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+UNSAFE = set('"\\\n*?[]')  # characters sftp batch mode would interpret
+
+
+class SftpError(Exception):
+    """One failed upload attempt; the message is what sftp wrote to stderr."""
+
+
+class PermanentError(Exception):
+    """Retrying cannot help."""
+
+
+class TransientError(Exception):
+    """Temporary failure that outlived every attempt."""
+
+
+def log(event, **fields):
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    print(json.dumps({"ts": now, "event": event, **fields}), flush=True)
+
+
+def is_permanent(message):
+    """YOUR CODE. True if retrying cannot fix this sftp error. See docs/your-tasks.md."""
+    raise NotImplementedError
+
+
+def send_with_retry(send, attempts=4, base_delay=1.0, sleep=time.sleep):
+    """YOUR CODE. Call send() until it works. See docs/your-tasks.md."""
+    raise NotImplementedError
+
+
+def upload(path, cfg):
+    """One attempt: upload as <name>.part, rename, then compare sizes."""
+    name = path.name
+    batch = f'put "{path}" "inbox/{name}.part"\nrename "inbox/{name}.part" "inbox/{name}"\nls -ln "inbox/{name}"\n'
+    command = [
+        "sftp", "-b", "-", "-i", cfg["key"], "-P", cfg["port"],
+        "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        "-o", f"UserKnownHostsFile={cfg['known_hosts']}", "-o", "ConnectTimeout=5",
+        f"{cfg['user']}@{cfg['host']}",
+    ]
+    try:
+        done = subprocess.run(command, check=False, input=batch, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise SftpError("timed out") from None
+    if done.returncode != 0:
+        raise SftpError(done.stderr.strip())
+    remote = [line.split() for line in done.stdout.splitlines() if line.startswith("-")]
+    if not remote or int(remote[-1][4]) != path.stat().st_size:
+        raise SftpError("size mismatch after upload")
+
+
+def process(path, cfg):
+    """Deliver one file, then move it to sent/ or failed/."""
+    if UNSAFE & set(path.name):
+        outcome = "failed"
+        log("rejected_name", file=path.name)
+    else:
+        def attempt():
+            try:
+                upload(path, cfg)
+            except SftpError as error:
+                log("attempt_failed", file=path.name, error=str(error))
+                raise
+
+        try:
+            used = send_with_retry(attempt, cfg["attempts"], cfg["base_delay"])
+            outcome = "sent"
+            log("delivered", file=path.name, attempts=used)
+        except (PermanentError, TransientError) as error:
+            outcome = "failed"
+            log("gave_up", file=path.name, reason=type(error).__name__, error=str(error))
+    target = cfg["data"] / outcome
+    target.mkdir(exist_ok=True)
+    path.rename(target / path.name)
+
+
+def config():
+    env = os.environ.get
+    return {
+        "host": env("SFTP_HOST", "sftp"),
+        "port": env("SFTP_PORT", "22"),
+        "user": env("SFTP_USER", "xfer"),
+        "key": env("SFTP_KEY", "/keys/client"),
+        "known_hosts": env("SFTP_KNOWN_HOSTS", "/keys/known_hosts"),
+        "data": Path(env("DATA_DIR", "/data")),
+        "attempts": int(env("ATTEMPTS", "6")),
+        "base_delay": float(env("BASE_DELAY", "1")),
+    }
+
+
+def run_once(cfg):
+    outbound = cfg["data"] / "outbound"
+    for path in sorted(outbound.iterdir()):
+        # ".part" means the producer is still writing the file
+        if path.is_file() and not path.name.startswith(".") and path.suffix != ".part":
+            process(path, cfg)
+
+
+def main():
+    cfg = config()
+    once = "--once" in sys.argv
+    log("started", host=cfg["host"])
+    while True:
+        run_once(cfg)
+        if once:
+            return
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    main()
