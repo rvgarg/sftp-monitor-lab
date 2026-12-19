@@ -5,3 +5,4 @@ __pycache__/
 keys/
 data/
 .env
+.DS_Store

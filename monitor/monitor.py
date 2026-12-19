@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -30,12 +31,38 @@ def log(event, **fields):
 
 def is_permanent(message):
     """YOUR CODE. True if retrying cannot fix this sftp error. See docs/your-tasks.md."""
-    raise NotImplementedError
+    text = message.strip()
+    if not text:
+        return False
+    return any(pattern.search(text) for pattern in (
+        # Wrong / rejected key or authentication failure
+        re.compile(r"permission denied \(.*publickey.*\)", re.IGNORECASE),
+        re.compile(r"no mutual signature algorithm", re.IGNORECASE),
+        re.compile(r"load key \".*\": (error in libcrypto|invalid format)", re.IGNORECASE),
+        # Host key mismatch / MITM warning
+        re.compile(r"remote host identification has changed", re.IGNORECASE),
+        re.compile(r"host key verification failed", re.IGNORECASE),
+        # Remote filesystem / account permission errors
+        re.compile(r"permission denied", re.IGNORECASE),
+        re.compile(r"no such file or directory", re.IGNORECASE),
+        )
+    )
 
 
 def send_with_retry(send, attempts=4, base_delay=1.0, sleep=time.sleep):
     """YOUR CODE. Call send() until it works. See docs/your-tasks.md."""
-    raise NotImplementedError
+    delay = base_delay
+    for attempt in range(1, attempts + 1):
+        try:
+            send()
+            return attempt
+        except SftpError as exc:
+            if is_permanent(str(exc)):
+                raise PermanentError(f"Failed due to {exc}") from exc
+            if attempt == attempts:
+                raise TransientError(f"Failed after {attempts} attempts: {exc}") from exc
+            sleep(delay)
+            delay *= 2
 
 
 def upload(path, cfg):
