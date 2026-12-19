@@ -1,0 +1,14 @@
+Port 22
+HostKey /keys/host
+AuthorizedKeysFile /keys/client.pub
+# bind-mounted key files are owned by the host user
+StrictModes no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers xfer
+Subsystem sftp internal-sftp
+ForceCommand internal-sftp
+ChrootDirectory /srv/sftp
+AllowTcpForwarding no
+X11Forwarding no
