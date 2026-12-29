@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sftp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sftp
+  template:
+    metadata:
+      labels:
+        app: sftp
+    spec:
+      containers:
+        - name: sftp
+          image: sftp-server:0.1
+          imagePullPolicy: IfNotPresent
+          # kind allows ~1e9 open files; sshd closes them one by one after login and hangs
+          command: ["sh", "-c", "ulimit -n 1048576 && exec /usr/sbin/sshd -D -e"]
+          ports:
+            - containerPort: 22
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+      volumes:
+        - name: keys
+          secret:
+            secretName: sftp-keys
+            items:
+              - key: host
+                path: host
+                mode: 0400
+              - key: client.pub
+                path: client.pub
+                mode: 0444
