@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitor
+spec:
+  replicas: 1
+  # never two monitors at once: both would pick up the same files
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: monitor
+  template:
+    metadata:
+      labels:
+        app: monitor
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      initContainers:
+        # a new volume is empty and the monitor expects outbound/ to exist
+        - name: folders
+          image: sftp-monitor:0.1
+          imagePullPolicy: IfNotPresent
+          command: ["mkdir", "-p", "/data/outbound"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: monitor
+          image: sftp-monitor:0.1
+          imagePullPolicy: IfNotPresent
+          volumeMounts:
+            - name: keys
+              mountPath: /keys
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: keys
+          secret:
+            secretName: monitor-keys
+            # root owns the files; fsGroup lets the monitor read them
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: monitor-data
