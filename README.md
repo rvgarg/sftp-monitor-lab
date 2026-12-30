@@ -24,18 +24,31 @@ To resend, move the file from `data/failed` back to `data/outbound`.
 
 ## Run on Kubernetes
 
-Needs Docker, `kind` and `kubectl`. Only the SFTP server runs in the cluster so far; the
-monitor still runs with Compose.
+Needs Docker, `kind` and `kubectl`. Both the SFTP server and the monitor run in the cluster.
 
     scripts/setup.sh
     kind create cluster --name sftp-lab
     docker build -t sftp-server:0.1 server/
     kind load docker-image sftp-server:0.1 --name sftp-lab
+    docker build -t sftp-monitor:0.1 monitor/
+    kind load docker-image sftp-monitor:0.1 --name sftp-lab
     kubectl create secret generic sftp-keys --from-file=host=keys/host --from-file=client.pub=keys/client.pub
+    kubectl create secret generic monitor-keys --from-file=client=keys/client --from-file=known_hosts=keys/known_hosts
     kubectl apply -f k8s/
     kubectl rollout status deploy/sftp
+    kubectl rollout status deploy/monitor
 
-To test, forward a port in one terminal:
+To send a file through the monitor, write it as `.part` and rename it:
+
+    kubectl exec deploy/monitor -c monitor -- sh -c \
+      'echo test > /data/outbound/a.csv.part && mv /data/outbound/a.csv.part /data/outbound/a.csv'
+    kubectl logs deploy/monitor -c monitor
+
+To resend a failed file:
+
+    kubectl exec deploy/monitor -c monitor -- mv /data/failed/a.csv /data/outbound/
+
+To test the server on its own, forward a port in one terminal:
 
     kubectl port-forward svc/sftp 2222:22
 
@@ -45,7 +58,13 @@ and upload from another:
       -o HostKeyAlias=sftp -o UserKnownHostsFile=keys/known_hosts xfer@127.0.0.1
     kubectl exec deploy/sftp -- ls -l /srv/sftp/inbox
 
-Uploaded files are lost when the container restarts: `inbox` has no volume yet.
+The monitor's files are on a PersistentVolumeClaim and survive a replaced pod. A pod
+replaced between upload and move sends that file again, so a file can arrive twice.
+
+The server's uploaded files are lost when its container restarts: `inbox` has no volume.
+
+The monitor sets `enableServiceLinks: false`. Otherwise Kubernetes injects
+`SFTP_PORT=tcp://...` for the `sftp` Service, which overrides the port number.
 
 The Deployment caps open files before starting `sshd`. kind's default limit is about a
 billion, and sessions hung after login.
