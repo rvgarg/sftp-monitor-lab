@@ -12,6 +12,15 @@ parks the rest in `data/failed`. A personal lab with synthetic data, not product
 
 To drop large files, copy them as `name.part` and rename when complete.
 
+## Test files
+
+`python3 scripts/make_test_files.py` writes synthetic files to `data/outbound`: a normal,
+an empty, a 5 MiB and a badly named one. In the cluster:
+
+    kubectl exec -i deploy/monitor -c monitor -- python - /data/outbound < scripts/make_test_files.py
+
+The empty file is delivered. The bad name is moved to `failed/`.
+
 ## Failure cases
 
 | Failure | What happens |
