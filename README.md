@@ -38,6 +38,12 @@ Needs Docker, `kind` and `kubectl`. Both the SFTP server and the monitor run in 
     kubectl rollout status deploy/sftp
     kubectl rollout status deploy/monitor
 
+`scripts/setup.sh` prints nothing. It creates the keys in `keys/`, the folders in `data/`
+and `.env`.
+
+Create both Secrets before applying. If a pod stays in `ContainerCreating` or `Init:0/1`,
+create the missing Secret; the pod then starts by itself, which can take a minute or two.
+
 To send a file through the monitor, write it as `.part` and rename it:
 
     kubectl exec deploy/monitor -c monitor -- sh -c \
