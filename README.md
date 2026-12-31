@@ -31,6 +31,11 @@ The empty file is delivered. The bad name is moved to `failed/`.
 
 To resend, move the file from `data/failed` back to `data/outbound`.
 
+## Published images
+
+CI publishes both images for amd64 and arm64 on every merge to `main`, tagged with the
+full commit SHA: `ghcr.io/rvgarg/monitor` and `ghcr.io/rvgarg/sftp-server`.
+
 ## Run on Kubernetes
 
 Needs Docker, `kind` and `kubectl`. Both the SFTP server and the monitor run in the cluster.
