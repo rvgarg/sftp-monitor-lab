@@ -20,6 +20,24 @@ spec:
           command: ["sh", "-c", "ulimit -n 1048576 && exec /usr/sbin/sshd -D -e"]
           ports:
             - containerPort: 22
+          # only proves the port accepts connections, not that an upload works
+          readinessProbe:
+            tcpSocket:
+              port: 22
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 22
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 16Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
           volumeMounts:
             - name: keys
               mountPath: /keys

@@ -9,6 +9,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+HEARTBEAT = Path(os.environ.get("HEARTBEAT_FILE", "/tmp/heartbeat"))
 UNSAFE = set('"\\\n*?[]')  # characters sftp batch mode would interpret
 
 
@@ -27,6 +28,11 @@ class TransientError(Exception):
 def log(event, **fields):
     now = datetime.now(UTC).isoformat(timespec="seconds")
     print(json.dumps({"ts": now, "event": event, **fields}), flush=True)
+
+
+def beat():
+    """Tell the liveness probe that the loop is still moving."""
+    HEARTBEAT.touch()
 
 
 def is_permanent(message):
@@ -93,6 +99,7 @@ def process(path, cfg):
         log("rejected_name", file=path.name)
     else:
         def attempt():
+            beat()
             try:
                 upload(path, cfg)
             except SftpError as error:
@@ -138,6 +145,7 @@ def main():
     once = "--once" in sys.argv
     log("started", host=cfg["host"])
     while True:
+        beat()
         run_once(cfg)
         if once:
             return
