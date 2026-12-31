@@ -30,8 +30,8 @@ Needs Docker, `kind` and `kubectl`. Both the SFTP server and the monitor run in 
     kind create cluster --name sftp-lab
     docker build -t sftp-server:0.1 server/
     kind load docker-image sftp-server:0.1 --name sftp-lab
-    docker build -t sftp-monitor:0.1 monitor/
-    kind load docker-image sftp-monitor:0.1 --name sftp-lab
+    docker build -t sftp-monitor:0.2 monitor/
+    kind load docker-image sftp-monitor:0.2 --name sftp-lab
     kubectl create secret generic sftp-keys --from-file=host=keys/host --from-file=client.pub=keys/client.pub
     kubectl create secret generic monitor-keys --from-file=client=keys/client --from-file=known_hosts=keys/known_hosts
     kubectl apply -f k8s/

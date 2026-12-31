@@ -23,7 +23,7 @@ spec:
       initContainers:
         # a new volume is empty and the monitor expects outbound/ to exist
         - name: folders
-          image: sftp-monitor:0.1
+          image: sftp-monitor:0.2
           imagePullPolicy: IfNotPresent
           command: ["mkdir", "-p", "/data/outbound"]
           volumeMounts:
@@ -31,8 +31,24 @@ spec:
               mountPath: /data
       containers:
         - name: monitor
-          image: sftp-monitor:0.1
+          image: sftp-monitor:0.2
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # longest gap between beats: 60s upload timeout + 16s backoff
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test $(( $(date +%s) - $(stat -c %Y /tmp/heartbeat) )) -lt 120
+            initialDelaySeconds: 10
+            periodSeconds: 30
           volumeMounts:
             - name: keys
               mountPath: /keys
